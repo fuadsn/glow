@@ -85,8 +85,6 @@ func isRemoteURL(u string) bool {
 	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")
 }
 
-var pagerHelpHeight int
-
 type (
 	// contentRenderedMsg is sent when the glamour rendering of a document
 	// finishes. graphics holds the graphics protocol sequences that must be
@@ -182,14 +180,8 @@ func newPagerModel(common *commonModel) pagerModel {
 
 func (m *pagerModel) setSize(w, h int) {
 	m.viewport.SetWidth(w)
-	m.viewport.SetHeight(h - statusBarHeight)
-
-	if m.showHelp {
-		if pagerHelpHeight == 0 {
-			pagerHelpHeight = strings.Count(m.helpView(), "\n")
-		}
-		m.viewport.SetHeight(m.viewport.Height() - (statusBarHeight + pagerHelpHeight))
-	}
+	footerRows := statusBarHeight + strings.Count(m.helpFooter(), "\n")
+	m.viewport.SetHeight(max(0, h-footerRows))
 }
 
 func (m *pagerModel) setContent(s string) {
@@ -424,9 +416,11 @@ func (m pagerModel) View() string {
 	// nothing at all until it has been sized, i.e. before the first window
 	// size message. The status bar would then end up at the top of the screen,
 	// and the lines it doesn't cover would keep the previous frame on screen.
-	// Fill the gap so the bar always stays at the bottom.
+	// Fill the gap without padding into the rows reserved for the help footer.
 	content := m.viewport.View()
-	if missing := m.common.height - statusBarHeight - (strings.Count(content, "\n") + 1); m.common.height > 0 && missing > 0 {
+	help := m.helpFooter()
+	footerRows := statusBarHeight + strings.Count(help, "\n")
+	if missing := m.common.height - footerRows - (strings.Count(content, "\n") + 1); missing > 0 {
 		content += strings.Repeat("\n", missing)
 	}
 	fmt.Fprint(&b, content+"\n")
@@ -434,11 +428,15 @@ func (m pagerModel) View() string {
 	// Footer
 	m.statusBarView(&b)
 
-	if m.showHelp {
-		fmt.Fprint(&b, "\n"+m.helpView())
-	}
-
+	b.WriteString(help)
 	return b.String()
+}
+
+func (m pagerModel) helpFooter() string {
+	if !m.showHelp {
+		return ""
+	}
+	return "\n" + m.helpView()
 }
 
 func (m pagerModel) statusBarView(b *strings.Builder) {

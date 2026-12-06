@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestGlamourRenderTextSizing(t *testing.T) {
@@ -40,4 +42,37 @@ func TestGlamourRenderTextSizing(t *testing.T) {
 	if strings.Contains(out, "\x1b]6666;") {
 		t.Errorf("expected no leftover markers in pager output, got %q", out)
 	}
+}
+
+func TestPagerHelpFitsWindow(t *testing.T) {
+	t.Setenv("GLOW_TEXT_SIZING", "off")
+
+	common := &commonModel{styles: newStyles(true), width: 80, height: 24}
+	m := newPagerModel(common)
+	if m.watcher != nil {
+		t.Cleanup(func() { _ = m.watcher.Close() })
+	}
+	m.setSize(common.width, common.height)
+	m.setContent(strings.Repeat("document line\n", 40))
+
+	checkFrame := func(wantHelp bool) {
+		t.Helper()
+		frame := m.View()
+		if rows := strings.Count(frame, "\n") + 1; rows != common.height {
+			t.Errorf("got %d rows, want %d (help=%v)", rows, common.height, wantHelp)
+		}
+		if hasHelp := strings.Contains(frame, "reload this document"); hasHelp != wantHelp {
+			t.Errorf("help present = %v, want %v", hasHelp, wantHelp)
+		}
+	}
+
+	checkFrame(false)
+	key := tea.KeyPressMsg{Code: '?', Text: "?"}
+	m, _ = m.update(key)
+	checkFrame(true)
+	common.height = 12
+	m.setSize(common.width, common.height)
+	checkFrame(true)
+	m, _ = m.update(key)
+	checkFrame(false)
 }
